@@ -84,6 +84,15 @@
   .cntrow { display: flex; align-items: center; justify-content: space-between; padding-left: 14px; }
   .lnk { border: 0; background: transparent; color: var(--blue); font-weight: 700; font-size: 13px; padding: 8px; cursor: pointer; }
   .cs { display: flex; flex-direction: column; overflow: hidden; }
+  /* شاشة التصنيفات: ثابتة من فوق وعلى قد المساحة اللي فوق الكيبورد (المقاس من visualViewport) */
+  #catSheet { inset: auto 0 auto 0; top: 0; height: 100vh; height: 100dvh; align-items: stretch; overscroll-behavior: contain; touch-action: none; }
+  #catSheet::before { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: #fff; }
+  #catSheet .sheet.cs { max-height: none; margin-top: calc(env(safe-area-inset-top) + 12px); }
+  #catSheet .cs-l { min-height: 0; overscroll-behavior: contain; touch-action: pan-y; }
+  #catSheet.kb .sheet.cs { margin-top: 0; border-radius: 0; padding-top: 10px; padding-bottom: 10px; }
+  #catSheet.kb h3, #catSheet.kb [data-x=all] { display: none; }
+  #catSheet.kb .cs-q { margin-top: 0; }
+  html.noscroll, html.noscroll body { overflow: hidden; }
   .cs .cs-q { width: 100%; padding: 11px 14px; border: 1.5px solid var(--line); border-radius: 12px; outline: none; margin: 8px 0; }
   .cs .cs-l { flex: 1; min-height: 120px; overflow: auto; }
   .sheet.cs .opt { display: flex; align-items: center; gap: 10px; }
@@ -404,15 +413,30 @@ function pickCats() {
     cnt();
   };
   const cnt = () => { ok.disabled = !picked.size; ok.textContent = picked.size ? 'اعرض ' + (picked.size === 1 ? 'التصنيف ده' : picked.size + ' تصنيفات') + ' بس' : 'علّم على تصنيف'; };
-  q.oninput = draw;
+  q.oninput = () => { draw(); l.scrollTop = 0; };
   bg.addEventListener('click', e => {
     const o = e.target.closest('.opt'), x = e.target.closest('[data-x]');
     if (o) { const k = norm(o.dataset.c); if (picked.has(k)) picked.delete(k); else picked.add(k); o.classList.toggle('on', picked.has(k)); return cnt(); }
-    if (x) { bg.remove(); return setCats(x.dataset.x === 'all' ? [] : cats.filter(c => picked.has(norm(c.name))).map(c => c.name)); }
-    if (e.target === bg) bg.remove();
+    if (x) { close(); return setCats(x.dataset.x === 'all' ? [] : cats.filter(c => picked.has(norm(c.name))).map(c => c.name)); }
+    if (e.target === bg) close();
   });
+  // الكيبورد بيغطي الشاشة من غير ما الصفحة تعرف: بنقيس المساحة اللي فاضلة فوقه ونمشي عليها
+  const vv = window.visualViewport, tall = vv ? vv.height : 0;
+  const fit = () => {
+    if (!vv) return;
+    bg.style.top = vv.offsetTop + 'px'; bg.style.height = vv.height + 'px';
+    bg.classList.toggle('kb', document.activeElement === q && Math.max(tall, window.innerHeight) - vv.height > 120);
+  };
+  const close = () => {
+    if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+    document.documentElement.classList.remove('noscroll'); bg.remove();
+  };
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  q.addEventListener('blur', () => setTimeout(fit, 50));
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') q.blur(); });
+  document.documentElement.classList.add('noscroll');
   document.body.appendChild(bg);
-  draw();
+  fit(); draw();
 }
 $('btnCats').onclick = async () => {
   if (st.bulk) return toast('اللوجو الجماعي شغال - استنى لما يخلص أو وقّفه');
