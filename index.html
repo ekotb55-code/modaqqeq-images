@@ -59,6 +59,8 @@
   .strip .row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #fff; }
   .strip .row .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .strip .row .pc { font-weight: 800; direction: ltr; }
+  .strip .hold { border: 0; border-radius: 8px; background: rgba(255,255,255,.2); color: #fff; font-weight: 700; font-size: 12.5px; padding: 6px 12px; flex: none; cursor: pointer; }
+  .strip .hold.go { background: #fff; color: var(--blue-d); }
   .strip .track { height: 6px; background: rgba(255,255,255,.28); border-radius: 99px; overflow: hidden; margin-top: 5px; }
   .strip .track i { display: block; height: 100%; width: 0; background: #fff; border-radius: 99px; transition: width .35s; }
   .strip.ok .track i { background: #7CF0A8; }
@@ -74,6 +76,20 @@
 
   #list { padding: 4px 10px calc(env(safe-area-inset-bottom) + 30px); }
   .cat { position: sticky; top: var(--hh, 118px); z-index: 5; background: var(--bg); padding: 10px 6px 4px; font-weight: 800; color: var(--blue-d); font-size: 14px; }
+  .cat { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; text-align: right; cursor: pointer; min-height: 44px; }
+  .cat .cn { font-weight: 600; font-size: 12px; color: var(--mute); }
+  .cat .ar { margin-inline-start: auto; font-size: 12px; font-weight: 700; color: var(--blue); }
+  .catbtn { width: 100%; display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--blue); background: #fff; color: var(--blue-d); border-radius: 12px; padding: 10px 14px; font-weight: 700; cursor: pointer; text-align: right; }
+  .catbtn .v { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cntrow { display: flex; align-items: center; justify-content: space-between; padding-left: 14px; }
+  .lnk { border: 0; background: transparent; color: var(--blue); font-weight: 700; font-size: 13px; padding: 8px; cursor: pointer; }
+  .cs { display: flex; flex-direction: column; overflow: hidden; }
+  .cs .cs-q { width: 100%; padding: 11px 14px; border: 1.5px solid var(--line); border-radius: 12px; outline: none; margin: 8px 0; }
+  .cs .cs-l { flex: 1; min-height: 120px; overflow: auto; }
+  .sheet.cs .opt { display: flex; align-items: center; gap: 10px; }
+  .cs .opt .bx { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line); flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; }
+  .cs .opt.on .bx { background: var(--blue); border-color: var(--blue); }
+  .cs .opt .n { margin-inline-start: auto; color: var(--mute); font-size: 12px; font-weight: 400; }
   .item { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 14px; padding: 8px; margin: 6px 0; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
   .ph { position: relative; width: 74px; height: 74px; flex: none; border-radius: 12px; overflow: hidden; background: #F6F9FC; border: 1.5px solid var(--line); cursor: pointer; }
   .ph img { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -181,12 +197,13 @@
       </button>
     </div>
     <div class="strip hidden" id="strip">
-      <div class="row"><span class="t" id="stripT"></span><span class="pc" id="stripP"></span></div>
+      <div class="row"><span class="t" id="stripT"></span><span class="pc" id="stripP"></span><button class="hold hidden" id="btnHold" type="button"></button></div>
       <div class="track"><i id="stripBar"></i></div>
     </div>
   </header>
 
   <div class="tools">
+    <button class="catbtn" id="btnCats" type="button"><span>🗂️</span><span class="v" id="catsV"></span><span>▾</span></button>
     <button class="chip on" data-f="all">الكل <span class="n" id="nAll"></span></button>
     <button class="chip" data-f="none">بدون صورة <span class="n" id="nNone"></span></button>
     <span class="sep"></span>
@@ -194,7 +211,7 @@
     <button class="chip" data-s="cat">التصنيف</button>
     <button class="chip hidden" id="wmChip" title="الصور الجديدة تتحفظ بلوجو ولا من غير"></button>
   </div>
-  <div class="count" id="count"></div>
+  <div class="cntrow"><div class="count" id="count"></div><button class="lnk hidden" id="btnFold" type="button"></button></div>
   <div id="list"></div>
   <div id="more"></div>
 </section>
@@ -221,7 +238,7 @@ const REFRESH_HOURS = 12;  // كل قد إيه القايمة بتتحدّث م�
 const $ = id => document.getElementById(id);
 const st = {
   user: null, branches: [], branch: '', items: [], base: '', byId: {},
-  filter: 'all', sort: 'az', q: '', onlyIds: null, view: [], shown: 0, busy: {}, saves: {}, scanP: null, scanning: false, target: null
+  filter: 'all', sort: 'az', q: '', onlyIds: null, view: [], shown: 0, busy: {}, saves: {}, sel: null, cats: [], catOk: null, closed: new Set(), paused: false, flow: [], scanP: null, scanning: false, target: null
 };
 
 // ---------- أدوات ----------
@@ -283,6 +300,7 @@ function afterLogin(r) {
 $('btnOut').onclick = () => {
   if (!confirm('عايز تخرج من التطبيق؟')) return;
   ['ii_pass', 'ii_user', 'ii_branch'].forEach(k => ls(k, null));
+  haltScan();
   cacheClear();
   st.items = []; st.branch = ''; $('list').innerHTML = '';
   showLogin();
@@ -306,7 +324,13 @@ $('btnBranch').onclick = pickBranch;
 async function openBranch(b) {
   st.branch = b; ls('ii_branch', b);
   $('brName').textContent = b;
-  st.items = []; st.byId = {}; st.peekQ = []; st.peekOff = false; st.onlyIds = null; $('q').value = ''; st.q = '';
+  haltScan(); // لو فيه تحميل شغال لفرع تاني
+  st.items = []; st.byId = {}; st.peekQ = []; st.peekOff = false; st.onlyIds = null; $('q').value = ''; st.q = ''; st.shown = 0; st.scan = null;
+  st.sel = lsJson('ii_cat|' + b, null); st.closed = new Set(lsJson('ii_closed|' + b, []));
+  st.cats = lsJson('ii_cats|' + b, []); st.catOk = st.cats.length ? true : null;
+  st.paused = ls('ii_paused|' + b) === '1';
+  if (st.sel && st.sel.length) setSort('cat');
+  catsLabel(); showProgress();
   $('list').innerHTML = '<div class="empty"><div class="spin" style="margin:0 auto 10px"></div>بنجيب أصناف الفرع...</div>';
   st.hash = '';
   // القايمة المحفوظة على الموبايل بتظهر على طول، وبعدين بنسأل السيرفر عن اللي اتغير
@@ -316,21 +340,145 @@ async function openBranch(b) {
     if (c && st.branch === b) { applyItems(c); st.hash = c.hash || ''; cached = true; }
   } catch (e) {}
   try {
+    const cp = loadCats(b);
     try { await loadItems(); }
     catch (err) { if (!cached || err.auth) throw err; toast('بنعرض القايمة المحفوظة على الموبايل - ' + arErr(err), 'bad'); return; }
-    const sc = st.scan || {};
-    if (!sc.finished) runScan(false);
-    else if (sc.done && Date.now() - new Date(sc.done).getTime() > REFRESH_HOURS * 3600e3) runScan(true, true);
+    await cp;
+    if (st.branch !== b) return;
+    if (!st.sel) { // أول مرة في الفرع ده: نسأل عن التصنيف قبل ما نحمّل أي حاجة
+      if (allCats().length || st.catOk !== false) { render(true); return pickCats(); }
+      st.sel = [];
+    }
+    startScan();
   } catch (err) {
+    if (st.branch !== b) return;
     if (err.auth) { toast(arErr(err), 'bad'); return showLogin(); }
     $('list').innerHTML = '<div class="empty">' + esc(arErr(err)) + '<br><br><button class="btn ghost" onclick="openBranch(st.branch)">جرّب تاني</button></div>';
   }
+}
+
+// ---------- التصنيفات: نحمّل ونعرض اللي اتختار بس ----------
+// st.sel: null = لسه ما اختارش | [] = كل التصنيفات | ['اسم', ...] = المختار بس
+function lsJson(k, def) { try { const v = JSON.parse(ls(k) || 'null'); return v == null ? def : v; } catch (e) { return def; } }
+function catMode() { return !!(st.sel && st.sel.length && st.catOk !== false); }
+function selKeys() { return st.sel && st.sel.length ? new Set(st.sel.map(norm)) : null; }
+function selItems() { const k = selKeys(); return k ? st.items.filter(it => k.has(it.ck)) : st.items; }
+async function loadCats(b) {
+  try {
+    const r = await api('imgCats', { branch: b });
+    if (st.branch !== b) return;
+    st.cats = r.cats || []; st.catOk = true;
+    ls('ii_cats|' + b, JSON.stringify(st.cats));
+  } catch (err) {
+    if (st.branch !== b) return;
+    if (/طلب مش معروف/.test(err.message || '')) { st.catOk = false; st.cats = []; } // السيرفر لسه نسخة قديمة: التصنيفات من الأصناف اللي اتحملت
+    else st.catErr = arErr(err);
+  }
+}
+function allCats() {
+  const m = new Map();
+  (st.cats || []).forEach(c => m.set(norm(c[1]), { name: c[1], n: 0 }));
+  st.items.forEach(it => { const x = m.get(it.ck); if (x) x.n++; else m.set(it.ck, { name: it.cat, n: 1 }); });
+  (st.sel || []).forEach(n => { if (!m.has(norm(n))) m.set(norm(n), { name: n, n: 0 }); });
+  return Array.from(m.values()).sort((a, b) => coll.compare(a.name, b.name));
+}
+function catsLabel() {
+  $('catsV').textContent = !st.sel ? 'اختار التصنيف اللي هتشتغل عليه' : !st.sel.length ? 'كل التصنيفات' :
+    st.sel.length === 1 ? 'التصنيف: ' + st.sel[0] : st.sel.length + ' تصنيفات: ' + st.sel.join('، ');
+}
+function pickCats() {
+  if ($('catSheet')) return;
+  const picked = new Set((st.sel || []).map(norm)), bg = document.createElement('div');
+  bg.className = 'sheet-bg'; bg.id = 'catSheet';
+  bg.innerHTML = '<div class="sheet cs"><h3>عاوز تشتغل على أنهي تصنيف؟</h3>' +
+    '<button class="btn ghost block" data-x="all" type="button">كل التصنيفات</button>' +
+    '<input class="cs-q" type="search" placeholder="دوّر على تصنيف" autocomplete="off"><div class="cs-l"></div>' +
+    '<button class="btn block" data-x="ok" type="button" style="margin-top:8px"></button></div>';
+  const cats = allCats(), l = bg.querySelector('.cs-l'), q = bg.querySelector('.cs-q'), ok = bg.querySelector('[data-x=ok]');
+  const draw = () => {
+    const w = norm(q.value), v = cats.filter(c => !w || norm(c.name).indexOf(w) >= 0);
+    l.innerHTML = v.map(c => '<button type="button" class="opt' + (picked.has(norm(c.name)) ? ' on' : '') + '" data-c="' + esc(c.name) + '"><span class="bx">✓</span><span>' + esc(c.name) + '</span>' +
+      (c.n ? '<span class="n">' + c.n.toLocaleString('en-US') + ' صنف</span>' : '') + '</button>').join('') ||
+      '<div class="empty">' + (cats.length ? 'مفيش تصنيف بالاسم ده' : esc(st.catErr || 'مقدرناش نجيب التصنيفات - جرّب تاني كمان شوية')) + '</div>';
+    if (st.catOk === false) l.insertAdjacentHTML('beforeend', '<div class="wm-note">دي تصنيفات الأصناف اللي اتحملت لحد دلوقتي بس.</div>');
+    cnt();
+  };
+  const cnt = () => { ok.disabled = !picked.size; ok.textContent = picked.size ? 'اعرض ' + (picked.size === 1 ? 'التصنيف ده' : picked.size + ' تصنيفات') + ' بس' : 'علّم على تصنيف'; };
+  q.oninput = draw;
+  bg.addEventListener('click', e => {
+    const o = e.target.closest('.opt'), x = e.target.closest('[data-x]');
+    if (o) { const k = norm(o.dataset.c); if (picked.has(k)) picked.delete(k); else picked.add(k); o.classList.toggle('on', picked.has(k)); return cnt(); }
+    if (x) { bg.remove(); return setCats(x.dataset.x === 'all' ? [] : cats.filter(c => picked.has(norm(c.name))).map(c => c.name)); }
+    if (e.target === bg) bg.remove();
+  });
+  document.body.appendChild(bg);
+  draw();
+}
+$('btnCats').onclick = async () => {
+  if (st.bulk) return toast('اللوجو الجماعي شغال - استنى لما يخلص أو وقّفه');
+  if (!st.cats.length && st.catOk !== false) await loadCats(st.branch);
+  pickCats();
+};
+async function setCats(names) {
+  const b = st.branch, was = JSON.stringify(st.sel);
+  if (JSON.stringify(names) === was) return;
+  st.sel = names; ls('ii_cat|' + b, JSON.stringify(names));
+  st.onlyIds = null; $('q').value = ''; st.q = ''; st.peekQ = [];
+  // التصنيف اللي لسه مختاره يبقى مفتوح
+  names.forEach(n => st.closed.forEach(c => { if (norm(c) === norm(n)) st.closed.delete(c); }));
+  saveClosed();
+  if (names.length) setSort('cat');
+  st.scan = null;
+  const busy = haltScan();
+  catsLabel(); render(); showProgress(); window.scrollTo(0, 0);
+  if (busy) await busy;
+  if (st.branch === b && st.sel === names) startScan();
+}
+
+// ---------- فتح وقفل أصناف التصنيف ----------
+function saveClosed() { ls('ii_closed|' + st.branch, JSON.stringify(Array.from(st.closed))); }
+$('btnFold').onclick = () => {
+  if (st.closed.size) st.closed.clear(); else selItems().forEach(it => st.closed.add(it.cat));
+  saveClosed(); render(); window.scrollTo(0, 0);
+};
+$('list').addEventListener('click', e => {
+  const h = e.target.closest('.cat');
+  if (!h) return;
+  const c = h.dataset.c;
+  if (st.closed.has(c)) st.closed.delete(c); else st.closed.add(c);
+  saveClosed();
+  render(true);
+  const a = Array.from(document.querySelectorAll('.anc')).find(x => x.dataset.c === c);
+  if (a) { const y = a.getBoundingClientRect().top + window.scrollY - $('hdr').offsetHeight; if (window.scrollY > y) window.scrollTo(0, y); }
+});
+
+// ---------- إيقاف وتشغيل تحميل الأصناف والصور ----------
+// بنلغي اللفة الشغالة، ونقول للسيرفر يقف (الخطوة الواحدة هناك بتاخد لحد 40 ثانية)
+function haltScan() {
+  if (!st.scanning) return null;
+  const b = st.scanBranch;
+  st.scanTok = (st.scanTok || 0) + 1; st.scanning = false; st.scanP = null;
+  return api('imgStop', { branch: b }).catch(() => {});
+}
+$('btnHold').onclick = () => {
+  st.paused = !st.paused;
+  ls('ii_paused|' + st.branch, st.paused ? '1' : null);
+  if (st.paused) { st.peekQ = []; haltScan(); toast('التحميل وقف - دوس «تشغيل» لما تحب تكمّل'); }
+  render(true); showProgress();
+  if (!st.paused) startScan();
+};
+function startScan() {
+  if (st.paused || !st.sel) return showProgress();
+  if (catMode()) return runScan(false, true); // السيرفر بيعرف لو التصنيف جاهز ومش محتاج تحميل
+  const sc = st.scan || {};
+  if (!sc.finished) runScan(false);
+  else if (sc.done && Date.now() - new Date(sc.done).getTime() > REFRESH_HOURS * 3600e3) runScan(true, true);
 }
 async function loadItems() {
   const b = st.branch;
   const r = await api('imgItems', { branch: b, have: st.hash || '' });
   if (st.branch !== b) return;
-  st.scan = r.scan;
+  if (!catMode()) st.scan = r.scan;
   if (r.same && st.items.length) return; // مفيش جديد - القايمة اللي على الموبايل زي ما هي
   st.hash = r.hash || '';
   const y = window.scrollY;
@@ -342,10 +490,10 @@ function applyItems(c) {
   const local = {};
   st.items.forEach(it => { if (it.local) local[it.id] = it.local; });
   st.base = c.base;
-  st.items = c.items.map(a => ({ id: a[0], name: a[1], code: a[2], cat: a[3] || 'من غير تصنيف', cat0: a[3] || '', img: a[4], wmv: a[5] ? String(a[5]) : '', orig: a[6] ? 1 : 0, key: norm(a[1]), local: local[a[0]] }));
+  st.items = c.items.map(a => ({ id: a[0], name: a[1], code: a[2], cat: a[3] || 'من غير تصنيف', cat0: a[3] || '', ck: norm(a[3] || 'من غير تصنيف'), img: a[4], wmv: a[5] ? String(a[5]) : '', orig: a[6] ? 1 : 0, key: norm(a[1]), local: local[a[0]] }));
   st.byId = {};
   st.items.forEach(it => { st.byId[it.id] = it; });
-  render();
+  render(true);
 }
 
 // ---------- حفظ القايمة على الموبايل (IndexedDB - مساحة كبيرة ومش بتتمسح زي localStorage) ----------
@@ -385,39 +533,52 @@ async function cacheClear() {
 
 // ---------- التجهيز (أول مرة / التحديث) ----------
 async function runScan(restart, quiet) {
-  if (st.scanning) return;
-  st.scanning = true;
+  if (st.scanning || st.paused) return;
+  const b = st.branch, tok = st.scanTok = (st.scanTok || 0) + 1, live = () => st.scanTok === tok && st.branch === b;
+  let ids = null;
+  if (catMode()) {
+    const k = selKeys();
+    ids = (st.cats || []).filter(c => k.has(norm(c[1])));
+    if (!ids.length) { if (!st.cats.length) toast(st.catErr || 'مقدرناش نجيب التصنيفات - جرّب تاني كمان شوية', 'bad'); return; }
+  }
+  st.scanning = true; st.scanBranch = b;
   st.scanP = st.scan && !st.scan.finished ? st.scan : null;
   showProgress();
-  const b = st.branch;
-  let first = true, lastLoad = Date.now(), errors = 0;
+  let first = true, lastLoad = Date.now(), errors = 0, work = false;
   try {
     for (;;) {
-      if (st.branch !== b) break;
+      if (!live()) return;
       let p;
       try {
-        p = await api('imgScan', { branch: b, restart: restart && first });
+        p = await api(ids ? 'imgScanCat' : 'imgScan', { branch: b, restart: restart && first, cats: ids || undefined });
         errors = 0;
       } catch (err) {
+        if (!live()) return;
         if (err.auth || ++errors >= 4) throw err;
         await new Promise(r => setTimeout(r, 4000));
         continue;
       }
+      if (!live()) return;
+      if (p.busy) { await new Promise(r => setTimeout(r, 3000)); continue; } // خطوة تانية لسه شغالة على نفس الفرع
       first = false;
+      if (!p.finished || p.worked) work = true;
       st.scan = p; st.scanP = p;
       showProgress();
-      if (p.paused) { await loadItems(); if (!quiet) toast('تجهيز الصور وقف النهارده علشان رصيد السيرفر - بيكمل بكرة لوحده، والأصناف اللي قدامك صورها بتظهر عادي'); quiet = true; break; }
+      if (p.paused) { await loadItems(); if (!quiet || ids) toast('تجهيز الصور وقف النهارده علشان رصيد السيرفر - بيكمل بكرة لوحده، والأصناف اللي قدامك صورها بتظهر عادي'); quiet = true; break; }
       // القايمة بتظهر وهي بتتجهز (كل شوية)
-      if (p.finished || Date.now() - lastLoad > 45000 || (!st.items.length && p.total)) { await loadItems(); lastLoad = Date.now(); }
+      if ((p.finished && (work || !ids)) || Date.now() - lastLoad > 45000 || (p.total && !selItems().length)) { await loadItems(); lastLoad = Date.now(); }
       if (p.finished) break;
     }
-    if (!quiet && st.branch === b) toast('الأصناف جاهزة ✓', 'ok');
+    if (live() && st.scan.finished && (!quiet || work)) toast('الأصناف جاهزة ✓', 'ok');
   } catch (err) {
-    if (!quiet) toast(arErr(err), 'bad');
+    if (live() && (!quiet || ids)) toast(arErr(err), 'bad');
   } finally {
-    st.scanning = false;
-    st.scanP = null;
-    showProgress();
+    if (live()) {
+      st.scanning = false;
+      st.scanP = null;
+      showProgress();
+      if (!selItems().length) render();
+    }
   }
 }
 // ---------- خط التقدّم: حفظ الصور (الأولوية) أو تجهيز الأصناف ----------
@@ -436,7 +597,7 @@ function scanLine(p) {
 const PH = { prep: 'بيجهّز الصورة', up: 'بيرفع ويحفظ على البرنامج', done: 'اتحفظت على البرنامج ✓', err: 'ما اتحفظتش' };
 function showProgress() {
   const el = $('strip');
-  let line = null, cls = '';
+  let line = null, cls = '', hold = '';
   const ids = Object.keys(st.saves);
   if (ids.length) {
     // آخر صورة لسه شغالة (أو آخر واحدة خلصت)
@@ -445,18 +606,27 @@ function showProgress() {
     const left = active.length > 1 ? ' • فاضل ' + (active.length - 1 === 1 ? 'صورة' : (active.length - 1) + ' صور') : '';
     line = { t: PH[sv.ph] + ': ' + sv.name + left, pct: sv.pct };
     cls = sv.ph === 'done' ? 'ok' : sv.ph === 'err' ? 'bad' : '';
-  } else if (st.scanning || (st.scan && !st.scan.finished && st.scan.stage !== 'none')) {
-    line = st.scanP ? scanLine(st.scanP) : { t: 'بنبدأ تجهيز الأصناف...', pct: null };
-    if (line && !st.scanning && !(st.scan && st.scan.paused)) line.t += ' (متوقف - دوس تحديث)';
+  } else if (st.paused) {
+    line = (st.sel && scanLine(st.scan)) || { t: 'تحميل الأصناف والصور', pct: 0, np: 1 };
+    line.t = 'موقوف ⏸ ' + line.t.replace(' - تقدر تشتغل عادي', '');
+    if (line.pct == null) line.pct = 0;
+    hold = 'go';
+  } else if (st.sel && (st.scanning || (st.scan && !st.scan.finished && st.scan.stage !== 'none'))) {
+    line = st.scanning ? (st.scanP && scanLine(st.scanP)) || { t: 'بنبدأ تجهيز الأصناف...', pct: null } : scanLine(st.scan);
+    if (st.scanning) hold = 'stop';
+    else if (line && !st.scan.paused) line.t += ' (متوقف - دوس تحديث)';
   }
   if (st.bulk) {
     line = { t: st.bulk.title + ': ' + st.bulk.n + ' من ' + st.bulk.total + (st.bulk.fail ? ' • ' + st.bulk.fail + ' ما اتحفظتش' : '') + ' - سيب التطبيق مفتوح', pct: Math.round(100 * (st.bulk.n + st.bulk.fail) / st.bulk.total) };
-    cls = '';
+    cls = ''; hold = '';
   }
   if (!line) { el.classList.add('hidden'); hh(); return; }
   el.className = 'strip ' + cls + (line.pct == null ? ' busy' : '');
   $('stripT').textContent = line.t;
-  $('stripP').textContent = line.pct == null ? '' : line.pct + '%';
+  const hb = $('btnHold');
+  hb.className = 'hold ' + (hold || 'hidden');
+  hb.textContent = hold === 'go' ? '▶ تشغيل' : '⏸ إيقاف';
+  $('stripP').textContent = line.pct == null || line.np ? '' : line.pct + '%';
   const bar = $('stripBar');
   bar.className = line.pct == null ? 'ind' : '';
   bar.style.width = (line.pct == null ? 35 : line.pct) + '%';
@@ -464,6 +634,8 @@ function showProgress() {
 }
 $('btnRefresh').onclick = () => {
   if (st.scanning) { showProgress(); return toast('التحديث شغال بالفعل - شوف الخط تحت البحث'); }
+  if (!st.sel) return pickCats();
+  if (st.paused) { st.paused = false; ls('ii_paused|' + st.branch, null); render(true); }
   toast('بنحدّث الأصناف من البرنامج...');
   runScan(true, false);
 };
@@ -475,10 +647,13 @@ document.querySelectorAll('.chip[data-f]').forEach(c => c.onclick = () => {
   render();
 });
 document.querySelectorAll('.chip[data-s]').forEach(c => c.onclick = () => {
-  st.sort = c.dataset.s;
-  document.querySelectorAll('.chip[data-s]').forEach(x => x.classList.toggle('on', x === c));
+  setSort(c.dataset.s);
   render();
 });
+function setSort(v) {
+  st.sort = v;
+  document.querySelectorAll('.chip[data-s]').forEach(x => x.classList.toggle('on', x.dataset.s === v));
+}
 let qT = 0;
 $('q').addEventListener('input', () => {
   clearTimeout(qT);
@@ -489,49 +664,65 @@ $('q').addEventListener('keydown', e => {
 });
 
 const coll = new Intl.Collator('ar');
-function render() {
+// keep = نفضل واقفين في نفس المكان (نرسم نفس عدد السطور اللي كانت مرسومة)
+function render(keep) {
+  const want = keep ? st.shown : 0, mine = selItems();
   const q = norm(st.q);
   const words = q ? q.split(' ') : [];
-  let v = st.items;
-  if (st.onlyIds) v = v.filter(it => st.onlyIds.indexOf(it.id) >= 0);
+  let v = mine;
+  if (st.onlyIds) v = st.items.filter(it => st.onlyIds.indexOf(it.id) >= 0);
   else if (words.length) v = v.filter(it => words.every(w => it.key.indexOf(w) >= 0 || (it.code && it.code.indexOf(w) >= 0)));
-  const none = st.items.filter(it => it.img === '-').length;
-  $('nAll').textContent = st.items.length ? '(' + st.items.length + ')' : '';
+  const none = mine.filter(it => it.img === '-').length;
+  $('nAll').textContent = mine.length ? '(' + mine.length + ')' : '';
   $('nNone').textContent = none ? '(' + none + ')' : '';
   if (st.filter === 'none') v = v.filter(it => it.img === '-');
   v = v.slice();
   if (st.sort === 'cat') v.sort((a, b) => coll.compare(a.cat, b.cat) || coll.compare(a.name, b.name));
   else v.sort((a, b) => coll.compare(a.name, b.name));
   st.view = v; st.shown = 0;
+  // السطور: عنوان كل تصنيف + أصنافه لو مفتوح (في البحث كله مفتوح)
+  const find = !!(st.onlyIds || words.length);
+  st.flow = v;
+  if (st.sort === 'cat') {
+    const n = {}; v.forEach(it => { n[it.cat] = (n[it.cat] || 0) + 1; });
+    st.flow = []; let last = null;
+    v.forEach(it => {
+      const shut = !find && st.closed.has(it.cat);
+      if (it.cat !== last) { st.flow.push({ head: it.cat, n: n[it.cat], shut: shut, find: find }); last = it.cat; }
+      if (!shut) st.flow.push(it);
+    });
+  }
+  $('btnFold').classList.toggle('hidden', st.sort !== 'cat' || !v.length || find);
+  $('btnFold').textContent = st.closed.size ? 'افتح الكل' : 'اقفل الكل';
   $('list').innerHTML = '';
-  $('count').textContent = st.items.length ? (v.length + ' صنف' + (st.onlyIds ? ' (نتيجة الباركود - امسح البحث علشان ترجع للكل)' : '')) : '';
+  $('count').textContent = mine.length || st.onlyIds ? (v.length + ' صنف' + (st.onlyIds ? ' (نتيجة الباركود - امسح البحث علشان ترجع للكل)' : '')) : '';
   if (!v.length) {
     const qq = $('q').value.trim();
-    $('list').innerHTML = '<div class="empty">' + (st.items.length ? 'مفيش أصناف بالبحث ده' +
+    $('list').innerHTML = '<div class="empty">' + (mine.length ? 'مفيش أصناف بالبحث ده' +
       (/^\d{5,}$/.test(qq) ? '<br><br><button class="btn ghost" onclick="findCode(\'' + esc(qq) + '\')">دوّر على الباركود في البرنامج</button>' : '')
-      : (st.scanning ? 'لسه بنجهّز الأصناف...' : 'مفيش أصناف')) + '</div>';
+      : (!st.sel ? '<button class="btn" onclick="pickCats()">اختار التصنيف</button>' : st.paused ? 'التحميل موقوف - دوس «تشغيل» اللي فوق' : st.scanning ? 'لسه بنجهّز الأصناف...' : st.sel.length ? 'مفيش أصناف في التصنيف ده' : 'مفيش أصناف')) + '</div>';
     return;
   }
-  more();
+  do more(); while (st.shown < Math.min(want, st.flow.length));
 }
 function more() {
-  const v = st.view, list = $('list');
+  const v = st.flow || [], list = $('list');
   if (st.shown >= v.length) return;
   const end = Math.min(v.length, st.shown + PAGE);
-  let html = '', lastCat = st.shown ? v[st.shown - 1].cat : null;
+  let html = '';
   for (let i = st.shown; i < end; i++) {
     const it = v[i];
-    if (st.sort === 'cat' && it.cat !== lastCat) { html += '<div class="cat">' + esc(it.cat) + '</div>'; lastCat = it.cat; }
-    html += rowHtml(it);
+    html += it.head === undefined ? rowHtml(it) : '<div class="anc" data-c="' + esc(it.head) + '"></div><button type="button" class="cat" data-c="' + esc(it.head) + '" aria-expanded="' + !it.shut + '"' + (it.find ? ' disabled' : '') + '>' +
+      '<span>' + esc(it.head) + '</span><span class="cn">' + it.n.toLocaleString('en-US') + ' صنف</span>' + (it.find ? '' : '<span class="ar">' + (it.shut ? 'فتح ◂' : 'قفل ▾') + '</span>') + '</button>';
   }
   const from = st.shown;
   st.shown = end;
   list.insertAdjacentHTML('beforeend', html);
-  peek(v.slice(from, end));
+  peek(v.slice(from, end).filter(x => x.head === undefined));
 }
 // صور الأصناف اللي ظاهرة قدامك ولسه التجهيز ما وصلهاش: بنجيبها على طول (30 مع بعض)
 function peek(items) {
-  if (st.peekOff) return;
+  if (st.peekOff || st.paused) return;
   st.peekQ = st.peekQ || [];
   items.forEach(it => { if (it.img === '' && st.peekQ.indexOf(it.id) < 0) st.peekQ.push(it.id); });
   pumpPeek();
@@ -541,7 +732,7 @@ async function pumpPeek() {
   st.peeking = true;
   const b = st.branch;
   try {
-    while (st.peekQ.length && st.branch === b && !st.peekOff) {
+    while (st.peekQ.length && st.branch === b && !st.peekOff && !st.paused) {
       const ids = st.peekQ.splice(0, 30).filter(id => st.byId[id] && st.byId[id].img === '');
       if (!ids.length) continue;
       let r;
@@ -562,7 +753,7 @@ function rowHtml(it) {
       '<span class="cam">' + CAM + '</span>' +
       (busy ? (sv && sv.preview ? '<div class="pbar"><i style="width:' + (sv.pct || 0) + '%"></i></div>' : '<div class="busy"><div class="spin"></div></div>') : '') +
     '</div>' +
-    '<div class="info"><div class="nm">' + esc(it.name) + (it.img === '-' ? '<span class="tag-none">بدون صورة</span>' : it.img === '' ? '<span class="tag-wait">بتحمّل...</span>' : wmState(it) === 'ok' ? '<span class="tag-wm">✓ لوجو</span>' : wmState(it) === 'old' ? '<span class="tag-wait">لوجو قديم</span>' : '') + '</div>' +
+    '<div class="info"><div class="nm">' + esc(it.name) + (it.img === '-' ? '<span class="tag-none">بدون صورة</span>' : it.img === '' ? '<span class="tag-wait">' + (st.paused ? 'الصورة موقوفة' : 'بتحمّل...') + '</span>' : wmState(it) === 'ok' ? '<span class="tag-wm">✓ لوجو</span>' : wmState(it) === 'old' ? '<span class="tag-wait">لوجو قديم</span>' : '') + '</div>' +
     '<div class="sub">' + (it.code ? '<span class="code">' + esc(it.code) + '</span> • ' : '') + esc(it.cat) + '</div></div>' +
     '<div class="acts">' +
       '<button class="act" data-act="copy" data-id="' + it.id + '" title="نسخ اسم الصنف">' + ICO_COPY + 'نسخ</button>' +
@@ -665,7 +856,7 @@ async function saveImage(id, getData, wm, bulk) {
     const ph = document.querySelector('#it' + id + ' .ph');
     if (ph) ph.classList.add('done');
     if (!bulk) toast('اتحفظت الصورة على البرنامج ✓', 'ok');
-    $('nNone').textContent = '(' + st.items.filter(x => x.img === '-').length + ')';
+    $('nNone').textContent = '(' + selItems().filter(x => x.img === '-').length + ')';
   } catch (err) {
     sv.ph = 'err'; sv.pct = 100;
     delete st.busy[id];
@@ -720,7 +911,7 @@ async function setWm(w) {
   st.wm = w;
   try { st.wmImg = w && w.logo ? await loadImg(w.logo) : null; } catch (e) { st.wmImg = null; }
   wmChip();
-  if (st.items.length) { const y = window.scrollY; render(); if (y) window.scrollTo(0, y); }
+  if (st.items.length) { const y = window.scrollY; render(true); if (y) window.scrollTo(0, y); }
 }
 async function loadWm() {
   try { const c = JSON.parse(ls('ii_wm') || 'null'); if (c && !st.wm) await setWm(c); } catch (e) {}
@@ -776,16 +967,17 @@ function unLogo(id, bulk) {
   return saveImage(id, async () => ({ done: await api('imgUnWm', { branch: st.branch, id: id, bulk: bulk ? 1 : 0 }) }), false, bulk);
 }
 // شغل جماعي على صور الفرع: صنف صنف بهدوء، وبيقف لوحده لما رصيد السيرفر النهارده يقرّب يخلص، وبيكمل من مكانه المرة الجاية
-function wmTodo() { return st.items.filter(wmCan); }                                              // هيتحط عليها اللوجو الحالي
-function wmOff() { return st.items.filter(it => it.wmv && it.orig && it.img && it.img !== '-'); } // ينفع يتشال منها اللوجو
-function wmStuck() { return st.items.filter(it => wmState(it) === 'old' && !it.orig); }           // لوجو قديم من غير نسخة أصلية
+function wmTodo() { return selItems().filter(wmCan); }                                              // هيتحط عليها اللوجو الحالي
+function wmOff() { return selItems().filter(it => it.wmv && it.orig && it.img && it.img !== '-'); } // ينفع يتشال منها اللوجو
+function wmStuck() { return selItems().filter(it => wmState(it) === 'old' && !it.orig); }           // لوجو قديم من غير نسخة أصلية
+function wmScope() { return !st.sel || !st.sel.length ? 'كل التصنيفات' : st.sel.length === 1 ? 'تصنيف «' + st.sel[0] + '»' : 'الـ ' + st.sel.length + ' تصنيفات المختارة'; }
 async function bulkWm(mode) {
   if (st.bulk) { st.bulk.stop = true; return; }
   const add = mode !== 'off';
   if (add && !wmReady()) return toast('ارفع اللوجو واحفظ الإعدادات الأول', 'bad');
   const todo = (add ? wmTodo() : wmOff()).map(it => it.id), b = st.branch;
   if (!todo.length) return toast(add ? 'كل صور الفرع عليها اللوجو ✓' : 'مفيش صور ينفع يتشال منها اللوجو', 'ok');
-  if (!confirm((add ? 'هنحط اللوجو على ' : 'هنشيل اللوجو ونرجّع الصورة الأصلية لـ ') + todo.length + ' صورة في فرع "' + b + '" ونرفعهم تاني على البرنامج.\nسيب التطبيق مفتوح لحد ما يخلص. نبدأ؟')) return;
+  if (!confirm((add ? 'هنحط اللوجو على ' : 'هنشيل اللوجو ونرجّع الصورة الأصلية لـ ') + todo.length + ' صورة في ' + wmScope() + ' (فرع "' + b + '") ونرفعهم تاني على البرنامج.\nسيب التطبيق مفتوح لحد ما يخلص. نبدأ؟')) return;
   const bk = st.bulk = { n: 0, fail: 0, total: todo.length, stop: false, title: add ? 'لوجو على كل الصور' : 'شيل اللوجو من كل الصور' };
   let streak = 0, why = '';
   showProgress();
@@ -843,8 +1035,8 @@ function openWm() {
     q('#wmSize').value = d.size; q('#wmSizeV').textContent = d.size + '%';
     q('#wmOp').value = d.opacity; q('#wmOpV').textContent = d.opacity + '%';
     const todo = wmTodo(), redo = todo.filter(it => it.wmv).length, off = wmOff().length, stuck = wmStuck().length;
-    q('#wmBulk').textContent = st.bulk ? '⏹ وقّف الشغل الجماعي' : 'حط اللوجو الحالي على كل صور الفرع ده (' + todo.length + ' صورة)';
-    q('#wmBulkOff').textContent = 'شيل اللوجو من كل صور الفرع ده (' + off + ' صورة)';
+    q('#wmBulk').textContent = st.bulk ? '⏹ وقّف الشغل الجماعي' : 'حط اللوجو الحالي على صور ' + wmScope() + ' (' + todo.length + ' صورة)';
+    q('#wmBulkOff').textContent = 'شيل اللوجو من صور ' + wmScope() + ' (' + off + ' صورة)';
     q('#wmBulkOff').style.display = off && !st.bulk ? '' : 'none';
     q('#wmInfo').textContent = (redo ? redo + ' صورة عليها لوجو قديم هيتبدّل بالحالي. ' : '') + (stuck ? stuck + ' صورة عليها لوجو قديم من غير نسخة أصلية - دي لازم تتصور من جديد.' : '');
   };
@@ -861,7 +1053,7 @@ function openWm() {
     if (e.target.id === 'wmBulkOff') { bg.remove(); return bulkWm('off'); }
     if (e.target.id === 'wmSave' || e.target.id === 'wmDel') {
       const del = e.target.id === 'wmDel';
-      if (del && !confirm('نشيل اللوجو؟ الصور الجديدة هتتحفظ من غير لوجو. الصور اللي عليها اللوجو بتفضل زي ما هي لحد ما تدوس «شيل اللوجو من كل صور الفرع».')) return;
+      if (del && !confirm('نشيل اللوجو؟ الصور الجديدة هتتحفظ من غير لوجو. الصور اللي عليها اللوجو بتفضل زي ما هي لحد ما تدوس «شيل اللوجو من صور...».')) return;
       if (!del && !d.logo) return toast('اختار صورة اللوجو الأول', 'bad');
       const body = { pos: d.pos, size: d.size, opacity: d.opacity };
       if (del) body.logo = ''; else if (d.newLogo !== undefined) body.logo = d.newLogo;
@@ -908,14 +1100,14 @@ async function findCode(code) {
   if (!code) return;
   $('q').value = code; st.q = code; st.onlyIds = null;
   const local = st.items.filter(it => it.code === code);
-  if (local.length) { st.q = ''; st.onlyIds = local.map(x => x.id); render(); return; }
+  if (local.length) { st.q = ''; st.onlyIds = local.map(x => x.id); render(); const k = selKeys(); if (k && !k.has(local[0].ck)) toast('الصنف ده في تصنيف «' + local[0].cat + '» - مش من اللي مختاره'); return; }
   toast('بندوّر على الباركود في البرنامج...');
   try {
     const r = await api('imgFind', { branch: st.branch, code: code });
     if (!r.ids.length) { st.onlyIds = []; render(); return toast('الباركود ده مش موجود في البرنامج', 'bad'); }
     // صنف جديد مش في القايمة لسه
     (r.items || []).forEach(a => {
-      if (!st.byId[a[0]]) { const it = { id: a[0], name: a[1], code: a[2], cat: a[3] || 'من غير تصنيف', img: '', key: norm(a[1]) }; st.items.push(it); st.byId[it.id] = it; }
+      if (!st.byId[a[0]]) { const it = { id: a[0], name: a[1], code: a[2], cat: a[3] || 'من غير تصنيف', cat0: a[3] || '', ck: norm(a[3] || 'من غير تصنيف'), img: '', key: norm(a[1]) }; st.items.push(it); st.byId[it.id] = it; }
     });
     st.q = ''; st.onlyIds = r.ids; render();
   } catch (err) { toast(arErr(err), 'bad'); }
